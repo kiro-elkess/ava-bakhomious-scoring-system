@@ -23,6 +23,8 @@ function cleanAction(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const clientId = typeof input.clientId === 'string' ? input.clientId.slice(0, 80) : '';
   if (!clientId) return null;
+  const parsedAt = typeof input.at === 'string' ? Date.parse(input.at) : NaN;
+  const at = Number.isFinite(parsedAt) ? new Date(parsedAt).toISOString() : new Date().toISOString();
 
   if (input.type === 'score') {
     const scope = input.scope === 'class' ? 'class' : 'student';
@@ -30,10 +32,13 @@ function cleanAction(input) {
     const sign = Number(input.sign);
     const amount = Math.floor(Number(input.amount));
     if ((scope === 'student' && !NAMES.includes(name)) || ![1, -1].includes(sign) || amount < 1 || amount > 1000) return null;
-    return { type: 'score', scope, name: scope === 'student' ? name : null, sign, amount, clientId };
+    return { type: 'score', scope, name: scope === 'student' ? name : null, sign, amount, clientId, at };
   }
 
-  if (input.type === 'bank' || input.type === 'reset') return { type: input.type, clientId };
+  if (input.type === 'bank') {
+    return { type: 'bank', points: Math.max(0, Math.floor(Number(input.points) || 0)), studentCount: Math.max(0, Math.min(NAMES.length, Math.floor(Number(input.studentCount) || 0))), clientId, at };
+  }
+  if (input.type === 'reset') return { type: 'reset', clientId, at };
 
   if (input.type === 'buy') {
     const kind = String(input.kind || '');
@@ -45,25 +50,27 @@ function cleanAction(input) {
     const allowedColors = ['red', 'green', 'blue', 'purple', 'yellow', '#c93532', '#25834f', '#eabf48', '#4c94c5', '#f8efdd', '#8852a5'];
     const color = kind === 'balls' && allowedColors.includes(d.color) ? d.color : null;
     const decoration = { id, kind, x, y, fullTree: kind === 'lighting', color };
-    return { type: 'buy', kind, price: PRICES[kind], decoration, clientId };
+    return { type: 'buy', kind, price: PRICES[kind], decoration, clientId, at };
   }
 
   if (input.type === 'move') {
     const x = Number(input.x), y = Number(input.y), id = String(input.id || '').slice(0, 80);
     if (!id || !Number.isFinite(x) || !Number.isFinite(y)) return null;
-    return { type: 'move', id, x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)), clientId };
+    const kind = typeof input.kind === 'string' && input.kind in PRICES ? input.kind : null;
+    return { type: 'move', id, kind, x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)), clientId, at };
   }
 
   if (input.type === 'remove') {
     const id = String(input.id || '').slice(0, 80);
-    return id ? { type: 'remove', id, clientId } : null;
+    const kind = typeof input.kind === 'string' && input.kind in PRICES ? input.kind : null;
+    return id ? { type: 'remove', id, kind, clientId, at } : null;
   }
 
   if (input.type === 'photo') {
     const name = normalizeName(String(input.name || ''));
     const photo = typeof input.photo === 'string' ? input.photo : '';
     if (!NAMES.includes(name) || !/^data:image\/(jpeg|png|webp);base64,/.test(photo) || photo.length > 900_000) return null;
-    return { type: 'photo', name, photo, clientId };
+    return { type: 'photo', name, photo, clientId, at };
   }
 
   return null;
@@ -88,7 +95,10 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const rawAfter = Array.isArray(req.query?.after) ? req.query.after[0] : req.query?.after;
       const after = /^\d{1,18}$/.test(String(rawAfter || '')) ? String(rawAfter) : '0';
-      const rows = await sql`SELECT id::text AS id, action FROM q2_score_events WHERE id > ${after}::bigint ORDER BY id ASC LIMIT 501`;
+      const historyOnly = String(req.query?.history || '') === '1';
+      const rows = historyOnly
+        ? await sql`SELECT id::text AS id, action - 'photo' AS action, created_at::text AS created_at FROM q2_score_events WHERE id > ${after}::bigint ORDER BY id ASC LIMIT 501`
+        : await sql`SELECT id::text AS id, action, created_at::text AS created_at FROM q2_score_events WHERE id > ${after}::bigint ORDER BY id ASC LIMIT 501`;
       const more = rows.length > 500;
       const events = rows.slice(0, 500).map(row => ({ id: row.id, action: row.action }));
       return send(res, 200, { events, more });
