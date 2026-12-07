@@ -1,4 +1,5 @@
 import { neon } from '@neondatabase/serverless';
+import { isAdmin, send } from './_admin.js';
 
 const NAMES = [
   'Tony', 'Carl', 'Youssef Nader', 'Youssef Ehab', 'Danny', 'Daniel Michael',
@@ -8,12 +9,6 @@ const PRICES = {
   lighting: 200, star: 150, santa: 40, angels: 40, merry: 30,
   snowman: 15, candy: 10, snowflakes: 10, socks: 5, ornaments: 5, balls: 5,
 };
-
-function send(res, status, body) {
-  res.status(status).setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify(body));
-}
 
 function normalizeName(name) {
   return name === 'Ramy' ? 'Raphy' : name;
@@ -83,6 +78,7 @@ export default async function handler(req, res) {
     res.setHeader('Allow', 'GET, POST');
     return send(res, 405, { error: 'Method not allowed' });
   }
+  if (req.method === 'POST' && !isAdmin(req)) return send(res, 401, { error: 'Admin access is required to change scores.' });
 
   try {
     const sql = neon(connectionString);
