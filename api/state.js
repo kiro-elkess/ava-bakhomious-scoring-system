@@ -100,7 +100,7 @@ export default async function handler(req, res) {
         ? await sql`SELECT id::text AS id, action - 'photo' AS action, created_at::text AS created_at FROM q2_score_events WHERE id > ${after}::bigint ORDER BY id ASC LIMIT 501`
         : await sql`SELECT id::text AS id, action, created_at::text AS created_at FROM q2_score_events WHERE id > ${after}::bigint ORDER BY id ASC LIMIT 501`;
       const more = rows.length > 500;
-      const events = rows.slice(0, 500).map(row => ({ id: row.id, action: row.action }));
+      const events = rows.slice(0, 500).map(row => ({ id: row.id, action: row.action, created_at: row.created_at }));
       return send(res, 200, { events, more });
     }
 
