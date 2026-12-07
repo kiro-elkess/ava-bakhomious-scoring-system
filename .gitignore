@@ -1,0 +1,6 @@
+node_modules/
+.vercel/
+.env
+.env.*
+!.env.example
+christmas_exact_design_elements_final.zip
